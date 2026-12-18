@@ -52,12 +52,42 @@ function controleR2(string $debut, string $fin): ?string
     if ($fin < $debut) { 
         return 'R2 : la date de fin ne peut pas être avant la date de début.';
     }
-    $jours = (new DateTime($debut))->diff(new DateTime($fin))->days + 1; // début et fin inclus
+    $jours = (new DateTime($debut))->diff(new DateTime($fin))->days + 1;
     if ($jours > 5) {
         return 'R2 : une réservation dure 5 jours au maximum.';
     }
     return null;
 }
+
+function controleR3(string $dateJour, string $debut): ?string
+{
+    $ecart = (int) (new DateTime($dateJour))->diff(new DateTime($debut))->format('%r%a');
+    if ($ecart < 2) {
+        return 'R3 : la réservation doit commencer au moins 2 jours après la date du jour.';
+    }
+    return null;
+}
+
+function controleR4(PDO $pdo, string $debut, string $fin, int $couverts): ?string
+{
+    $requete = $pdo->prepare(
+        "SELECT COALESCE(SUM(couverts), 0) FROM reservations
+         WHERE statut = 'confirmee' AND date_debut <= ? AND date_fin >= ?"
+    );
+    $jour = new DateTime($debut);
+    $dernier = new DateTime($fin);
+    while ($jour <= $dernier) {                 
+        $texte = $jour->format('Y-m-d');
+        $requete->execute([$texte, $texte]);
+        $dejaReserves = (int) $requete->fetchColumn();
+        if ($dejaReserves + $couverts > 120) {
+            return 'R4 : plus assez de places le ' . $texte . ' (' . $dejaReserves . ' déjà réservés sur 120).';
+        }
+        $jour->modify('+1 day');
+    }
+    return null;
+}
+
 
 Flight::route('POST /reserver', function () {
     $pdo = Database::connexion();
@@ -76,6 +106,14 @@ Flight::route('POST /reserver', function () {
     $erreur = controleR1($pdo, $client, $couverts, $menu);
     if ($erreur === null) {
         $erreur = controleR2($dateDebut, $dateFin);
+    }
+    
+    if ($erreur === null){
+        $erreur = controleR3($dateJour,$dateDebut);
+    }
+
+    if ($erreur === null){
+        $erreur = controleR4($pdo,$dateDebut,$dateFin,(int) $couverts);
     }
 
     if ($erreur === null) {
