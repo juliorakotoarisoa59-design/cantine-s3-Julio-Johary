@@ -23,40 +23,45 @@ Flight::route('GET /', function () {
 });
 
 // Vos routes sont à ajouter ici, avant Flight::start() (voir ENONCE.md).
-function dateValide(string $texte): bool
-{
-    $date = DateTime::createFromFormat('!Y-m-d', $texte);
-    return $date !== false && $date->format('Y-m-d') === $texte;
-}
+Flight::route('POST /reserver', function () {
+    $pdo = Database::connexion();
+    $post = Flight::request()->data->getData();
 
-function controleR1(PDO $pdo, string $client, string $couverts, string $menu): ?string
-{
-    if ($client === '' || mb_strlen($client) > 40) {
-        return 'R1 : le nom du client doit contenir entre 1 et 40 caractères.';
+    $client    = trim((string) ($post['client'] ?? ''));
+    $menu      = trim((string) ($post['menu'] ?? ''));
+    $couverts  = trim((string) ($post['couverts'] ?? ''));
+    $dateDebut = trim((string) ($post['date_debut'] ?? ''));
+    $dateFin   = trim((string) ($post['date_fin'] ?? ''));
+    $dateJour  = trim((string) ($post['date_jour'] ?? ''));
+    if (!dateValide($dateJour)) {
+        $dateJour = '2026-03-02'; 
     }
-    if (!ctype_digit($couverts) || (int) $couverts < 1 || (int) $couverts > 50) {
-        return 'R1 : le nombre de couverts doit être un entier entre 1 et 50.';
-    }
-    $requete = $pdo->prepare('SELECT COUNT(*) FROM menus WHERE code = ?');
-    $requete->execute([$menu]);
-    if ((int) $requete->fetchColumn() === 0) {
-        return 'R1 : ce menu n\'existe pas.';
-    }
-    return null;
-}
 
-function controleR2(string $debut, string $fin): ?string
-{
-    if (!dateValide($debut) || !dateValide($fin)) {
-        return 'R2 : les dates doivent être réelles, au format AAAA-MM-JJ.';
+    $erreur = controleR1($pdo, $client, $couverts, $menu);
+    if ($erreur === null) {
+        $erreur = controleR2($dateDebut, $dateFin);
     }
-    if ($fin < $debut) { 
-        return 'R2 : la date de fin ne peut pas être avant la date de début.';
+
+    if ($erreur === null) {
+        $requete = $pdo->prepare(
+            "INSERT INTO reservations (client, menu, couverts, date_debut, date_fin, montant, statut, date_reservation)
+             VALUES (?, ?, ?, ?, ?, 0, 'confirmee', ?)"
+        );
+        $requete->execute([$client, $menu, (int) $couverts, $dateDebut, $dateFin, $dateJour]);
+        $message = 'Réservation enregistrée pour ' . $client . '.';
+        $saisie = [];
+    } else {
+        $message = $erreur;
+        $saisie = $post; 
     }
-    $jours = (new DateTime($debut))->diff(new DateTime($fin))->days + 1;
-    if ($jours > 5) {
-        return 'R2 : une réservation dure 5 jours au maximum.';
-    }
-    return null;
-}
+
+    Flight::render('accueil', [
+        'reservations' => $pdo->query('SELECT * FROM reservations ORDER BY date_debut, id')->fetchAll(),
+        'menus' => $pdo->query('SELECT code, libelle, prix FROM menus ORDER BY prix')->fetchAll(),
+        'message' => $message,
+        'type' => $erreur === null ? 'succes' : 'erreur',
+        'saisie' => $saisie,
+        'dateJour' => $dateJour,
+    ]);
+});
 Flight::start();
