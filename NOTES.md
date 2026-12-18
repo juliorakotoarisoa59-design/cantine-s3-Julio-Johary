@@ -4,8 +4,8 @@
 
 | | Nom et prénom | Numéro d'étudiant | Identifiant GitHub ou GitLab |
 |---|---|---|---|
-| Étudiant A | | ETU | |
-| Étudiant B | | ETU | |
+| Étudiant A | RAKOTOARISOA Aroniaina Riantsoa Julio | ETU | ETU004919 |
+| Étudiant B | RAMAMPANDRISOA Santatra Ny Aina Johary| ETU | ETU004942 |
 
 Adresse du dépôt public : 
 

@@ -22,7 +22,43 @@ Flight::route('GET /', function () {
     ]);
 });
 
-// Vos routes sont à ajouter ici, avant Flight::start() (voir ENONCE.md).
+function dateValide(string $texte): bool
+{
+    $date = DateTime::createFromFormat('!Y-m-d', $texte);
+    return $date !== false && $date->format('Y-m-d') === $texte;
+}
+
+function controleR1(PDO $pdo, string $client, string $couverts, string $menu): ?string
+{
+    if ($client === '' || mb_strlen($client) > 40) {
+        return 'R1 : le nom du client doit contenir entre 1 et 40 caractères.';
+    }
+    if (!ctype_digit($couverts) || (int) $couverts < 1 || (int) $couverts > 50) {
+        return 'R1 : le nombre de couverts doit être un entier entre 1 et 50.';
+    }
+    $requete = $pdo->prepare('SELECT COUNT(*) FROM menus WHERE code = ?');
+    $requete->execute([$menu]);
+    if ((int) $requete->fetchColumn() === 0) {
+        return 'R1 : ce menu n\'existe pas.';
+    }
+    return null;
+}
+
+function controleR2(string $debut, string $fin): ?string
+{
+    if (!dateValide($debut) || !dateValide($fin)) {
+        return 'R2 : les dates doivent être réelles, au format AAAA-MM-JJ.';
+    }
+    if ($fin < $debut) { 
+        return 'R2 : la date de fin ne peut pas être avant la date de début.';
+    }
+    $jours = (new DateTime($debut))->diff(new DateTime($fin))->days + 1; // début et fin inclus
+    if ($jours > 5) {
+        return 'R2 : une réservation dure 5 jours au maximum.';
+    }
+    return null;
+}
+
 Flight::route('POST /reserver', function () {
     $pdo = Database::connexion();
     $post = Flight::request()->data->getData();
